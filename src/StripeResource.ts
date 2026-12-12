@@ -55,7 +55,7 @@ class StripeResource implements StripeResourceObject {
     this.initialize(stripe, deprecatedUrlData);
   }
 
-  initialize(_stripe?: Stripe, _deprecatedUrlData?: never): void {}
+  initialize(_stripe?: Stripe, _deprecatedUrlData?: unknown): void {}
 
   _makeRequest(
     method: string,
