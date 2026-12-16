@@ -81,12 +81,24 @@ export const coerceV2RequestData = (
     }
 
     case 'array': {
-      if (!Array.isArray(data)) {
-        return data;
+      if (Array.isArray(data)) {
+        return data.map((element) =>
+          coerceV2RequestData(element, schema.element)
+        );
       }
-      return data.map((element) =>
-        coerceV2RequestData(element, schema.element)
-      );
+      // Some generated schemas describe map-shaped fields as arrays (for
+      // example currency_options, which is keyed by currency code). When
+      // the data is a plain object, coerce each value against the element
+      // schema so nested fields are still converted.
+      if (typeof data === 'object' && data !== null) {
+        const obj = data as Record<string, unknown>;
+        const result: Record<string, unknown> = {};
+        for (const key of Object.keys(obj)) {
+          result[key] = coerceV2RequestData(obj[key], schema.element);
+        }
+        return result;
+      }
+      return data;
     }
 
     case 'nullable':
@@ -181,11 +193,19 @@ export const coerceV2ResponseData = (
     }
 
     case 'array': {
-      if (!Array.isArray(data)) {
+      if (Array.isArray(data)) {
+        for (let i = 0; i < data.length; i++) {
+          data[i] = coerceV2ResponseData(data[i], schema.element);
+        }
         return data;
       }
-      for (let i = 0; i < data.length; i++) {
-        data[i] = coerceV2ResponseData(data[i], schema.element);
+      // Map-shaped data under an array schema (see the request coercion
+      // above): coerce each value in place against the element schema.
+      if (typeof data === 'object' && data !== null) {
+        const obj = data as Record<string, unknown>;
+        for (const key of Object.keys(obj)) {
+          obj[key] = coerceV2ResponseData(obj[key], schema.element);
+        }
       }
       return data;
     }

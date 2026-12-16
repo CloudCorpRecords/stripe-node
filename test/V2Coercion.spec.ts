@@ -2,6 +2,7 @@
 import {expect} from 'chai';
 import {coerceV2RequestData, coerceV2ResponseData} from '../src/V2Coercion.js';
 import {V2RuntimeSchema} from '../src/Types.js';
+import {Decimal, isDecimal} from '../src/Decimal.js';
 
 describe('V2Int64', () => {
   describe('coerceV2RequestData', () => {
@@ -566,6 +567,147 @@ describe('V2Int64', () => {
       const coerced = coerceV2RequestData({amount: 42n}, schema);
       expect(() => JSON.stringify(coerced)).not.to.throw();
       expect(JSON.stringify(coerced)).to.equal('{"amount":"42"}');
+    });
+  });
+});
+
+describe('V2 map-shaped data under an array schema (currency_options)', () => {
+  // The generated schemas describe currency_options as an array, but it is
+  // a map keyed by currency code. The element schemas below mirror the ones
+  // generated for Prices.
+  const requestSchema: V2RuntimeSchema = {
+    kind: 'array',
+    element: {
+      kind: 'object',
+      fields: {
+        tiers: {
+          kind: 'array',
+          element: {
+            kind: 'object',
+            fields: {
+              flat_amount_decimal: {kind: 'decimal_string'},
+              unit_amount_decimal: {kind: 'decimal_string'},
+            },
+          },
+        },
+        unit_amount_decimal: {kind: 'decimal_string'},
+      },
+    },
+  };
+
+  const responseSchema: V2RuntimeSchema = {
+    kind: 'array',
+    element: {
+      kind: 'object',
+      fields: {
+        tiers: {
+          kind: 'array',
+          element: {
+            kind: 'object',
+            fields: {
+              flat_amount_decimal: {
+                kind: 'nullable',
+                inner: {kind: 'decimal_string'},
+              },
+              unit_amount_decimal: {
+                kind: 'nullable',
+                inner: {kind: 'decimal_string'},
+              },
+            },
+          },
+        },
+        unit_amount_decimal: {
+          kind: 'nullable',
+          inner: {kind: 'decimal_string'},
+        },
+      },
+    },
+  };
+
+  describe('coerceV2RequestData', () => {
+    it('coerces Decimal values in a map', () => {
+      const result = coerceV2RequestData(
+        {eur: {unit_amount_decimal: Decimal.from('1.5')}},
+        requestSchema
+      );
+      expect(result).to.deep.equal({eur: {unit_amount_decimal: '1.5'}});
+    });
+
+    it('coerces Decimal values inside nested tiers of a map value', () => {
+      const result = coerceV2RequestData(
+        {
+          eur: {
+            tiers: [
+              {
+                flat_amount_decimal: Decimal.from('0.5'),
+                unit_amount_decimal: Decimal.from('2.5'),
+              },
+            ],
+          },
+        },
+        requestSchema
+      );
+      expect(result).to.deep.equal({
+        eur: {
+          tiers: [{flat_amount_decimal: '0.5', unit_amount_decimal: '2.5'}],
+        },
+      });
+    });
+
+    it('still coerces real arrays element by element', () => {
+      const result = coerceV2RequestData(
+        [{unit_amount_decimal: Decimal.from('1.5')}],
+        requestSchema
+      );
+      expect(result).to.deep.equal([{unit_amount_decimal: '1.5'}]);
+    });
+
+    it('leaves non-object data unchanged', () => {
+      expect(coerceV2RequestData('not an array', requestSchema)).to.equal(
+        'not an array'
+      );
+      expect(coerceV2RequestData(42, requestSchema)).to.equal(42);
+    });
+
+    it('does not mutate the original map', () => {
+      const original = {eur: {unit_amount_decimal: Decimal.from('1.5')}};
+      coerceV2RequestData(original, requestSchema);
+      expect(isDecimal(original.eur.unit_amount_decimal)).to.equal(true);
+    });
+  });
+
+  describe('coerceV2ResponseData', () => {
+    it('converts strings to Decimal in a map', () => {
+      const data = {eur: {unit_amount_decimal: '2.5'}};
+      coerceV2ResponseData(data, responseSchema);
+      expect(isDecimal(data.eur.unit_amount_decimal)).to.equal(true);
+      expect(
+        ((data.eur.unit_amount_decimal as unknown) as Decimal).toString()
+      ).to.equal('2.5');
+    });
+
+    it('converts strings inside nested tiers of a map value', () => {
+      const data = {
+        eur: {
+          tiers: [{flat_amount_decimal: '0.5', unit_amount_decimal: '2.5'}],
+        },
+      };
+      coerceV2ResponseData(data, responseSchema);
+      const tier = data.eur.tiers[0] as any;
+      expect(isDecimal(tier.flat_amount_decimal)).to.equal(true);
+      expect(isDecimal(tier.unit_amount_decimal)).to.equal(true);
+    });
+
+    it('passes null map values through', () => {
+      const data = {eur: {unit_amount_decimal: null}};
+      coerceV2ResponseData(data, responseSchema);
+      expect(data.eur.unit_amount_decimal).to.equal(null);
+    });
+
+    it('leaves non-object data unchanged', () => {
+      expect(coerceV2ResponseData('not an array', responseSchema)).to.equal(
+        'not an array'
+      );
     });
   });
 });
