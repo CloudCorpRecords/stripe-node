@@ -487,6 +487,8 @@ export function jsonStringifyRequestData(data: RequestData | string): string {
  * otherwise produce: FetchHttpClient's WHATWG URL, a proxy, or the server can
  * remove them and send the request to a different endpoint. Encoded forms count
  * too ("%2E", and "%2F" as a separator), since some of those decode first.
+ * A backslash counts as a separator too ("\" and "%5C"), because WHATWG URL
+ * parsing treats it as one for special schemes.
  */
 export function validatePath(path: string): void {
   if (
@@ -502,7 +504,7 @@ export function validatePath(path: string): void {
   }
 
   const pathOnly = path.split(/[?#]/, 1)[0];
-  const hasDotSegment = pathOnly.split(/\/|%2f/i).some((segment) => {
+  const hasDotSegment = pathOnly.split(/\/|\\|%2f|%5c/i).some((segment) => {
     const decoded = segment.toLowerCase().replace(/%2e/g, '.');
     return decoded === '.' || decoded === '..';
   });

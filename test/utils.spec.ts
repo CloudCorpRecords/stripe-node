@@ -952,6 +952,15 @@ describe('utils', () => {
         '/v1/coupons/x%2F..%2F..%2Fcustomers%2Fcus_B',
         '/v1/customers/cus_123/sources/..%2F..%2Fcus_B',
         '/v1/coupons/..%2fsummer',
+        // WHATWG URL parsing treats a backslash as a path separator, so a
+        // dot segment split by backslashes reaches a different endpoint too.
+        '/v1/customers\\..\\payment_methods/pm_123',
+        '/v1/customers/..\\payment_methods/pm_123',
+        '/v1/customers\\../payment_methods/pm_123',
+        // An encoded backslash (%5C) is the same separator once decoded.
+        '/v1/coupons/x%5C..%5C..%5Ccustomers%5Ccus_B',
+        '/v1/customers/..%5Cpayment_methods/pm_123',
+        '/v1/customers/%2E%5C..',
       ];
       dotSegments.forEach((path) => {
         expect(
